@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
+<title>KOLLISION Remote</title>
+<style>
+  :root { --fg:#fff; --dim:#8a8a8f; --line:rgba(255,255,255,.14); --glow:#3cff9e; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:#000; color:var(--fg);
+    font-family:system-ui,-apple-system,"SF Pro Display",sans-serif; -webkit-user-select:none; user-select:none; }
+  body { display:flex; flex-direction:column; padding:calc(env(safe-area-inset-top) + 18px) 18px calc(env(safe-area-inset-bottom) + 18px); }
+  header { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+  .brand { font-weight:800; letter-spacing:.32em; font-size:13px; }
+  .status { display:flex; align-items:center; gap:8px; font-size:11px; letter-spacing:.14em; color:var(--dim); }
+  .dot { width:8px; height:8px; border-radius:50%; background:#555; transition:.3s; }
+  .dot.on { background:var(--glow); box-shadow:0 0 10px var(--glow); }
+  .dot.wait { background:#ffb23c; }
+  .sub { color:var(--dim); font-size:12px; letter-spacing:.08em; margin:0 0 22px; }
+  .now { margin:10px 0 24px; }
+  .now small { color:var(--dim); font-size:10px; letter-spacing:.3em; }
+  .now div { font-size:30px; font-weight:800; letter-spacing:.04em; margin-top:6px; min-height:36px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; flex:1; align-content:start; }
+  .world { position:relative; border:1px solid var(--line); border-radius:18px; padding:18px 16px; min-height:110px;
+    background:linear-gradient(160deg,#141417,#070708); color:var(--fg); font:inherit; text-align:left;
+    display:flex; flex-direction:column; justify-content:flex-end; transition:transform .12s, border-color .25s, box-shadow .25s; }
+  .world:active { transform:scale(.96); }
+  .world .n { font-size:10px; color:var(--dim); letter-spacing:.3em; position:absolute; top:16px; left:16px; }
+  .world .t { font-size:17px; font-weight:700; letter-spacing:.04em; }
+  .world.active { border-color:var(--glow); box-shadow:0 0 0 1px var(--glow), 0 0 28px rgba(60,255,158,.25); }
+  .world.active .n { color:var(--glow); }
+  .world.pending { opacity:.6; }
+  .nav { display:flex; gap:12px; margin-top:16px; }
+  .nav button { flex:1; height:58px; border-radius:16px; border:1px solid var(--line); background:#0d0d10; color:#fff;
+    font:700 13px/1 system-ui; letter-spacing:.2em; }
+  .nav button:active { background:#1a1a1f; }
+  .join { margin:auto 0; text-align:center; }
+  .join input { width:100%; height:64px; border-radius:16px; border:1px solid var(--line); background:#0d0d10; color:#fff;
+    font:700 28px ui-monospace,Menlo,monospace; text-align:center; letter-spacing:.35em; text-transform:uppercase; }
+  .join button { margin-top:14px; width:100%; height:56px; border-radius:16px; border:0; background:#fff; color:#000;
+    font:800 14px system-ui; letter-spacing:.25em; }
+  .msg { text-align:center; color:var(--dim); font-size:13px; margin-top:40px; line-height:1.5; }
+  /* ---------- Game controller (SIDES) ---------- */
+  body.game { padding:calc(env(safe-area-inset-top) + 10px) calc(env(safe-area-inset-right) + 14px) calc(env(safe-area-inset-bottom) + 10px) calc(env(safe-area-inset-left) + 14px); }
+  body.game #controls, body.game .sub { display:none !important; }
+  #pad { flex:1; display:flex; flex-direction:column; touch-action:none; }
+  .padtop { display:flex; justify-content:space-between; align-items:center; gap:10px; margin:4px 0 10px; }
+  .padtop .title { font-weight:900; letter-spacing:.25em; font-size:15px; }
+  .padtop .title b { color:var(--glow); }
+  .pill { height:36px; padding:0 14px; border-radius:999px; border:1px solid var(--line); background:#0d0d10; color:#fff;
+    font:700 11px system-ui; letter-spacing:.18em; }
+  .padbody { flex:1; display:flex; align-items:center; justify-content:space-between; gap:14px; }
+  .stick { position:relative; width:min(44vw,44vh,210px); aspect-ratio:1; border-radius:50%;
+    background:radial-gradient(circle,#16161a 0 55%,#0b0b0d 56%); border:1px solid var(--line); touch-action:none; flex:none; }
+  .stick::after { content:""; position:absolute; inset:18%; border-radius:50%; border:1px dashed rgba(255,255,255,.08); }
+  .knob { position:absolute; left:50%; top:50%; width:38%; aspect-ratio:1; margin:-19% 0 0 -19%; border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#fff,#bdbdc4 60%,#7a7a82); box-shadow:0 6px 20px rgba(0,0,0,.6);
+    will-change:transform; }
+  .stick.held .knob { box-shadow:0 0 0 2px var(--glow),0 0 24px rgba(60,255,158,.45); }
+  .actions { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; flex:1; max-width:300px; }
+  .btn { height:62px; border-radius:16px; border:1px solid var(--line); background:#0d0d10; color:#fff;
+    font:800 12px system-ui; letter-spacing:.16em; touch-action:none; transition:transform .06s, background .1s; }
+  .btn.big { height:96px; font-size:16px; }
+  .btn.gas { background:#fff; color:#000; border-color:#fff; }
+  .btn.brake { background:#1a0d0d; border-color:rgba(255,80,80,.45); color:#ff8080; }
+  .btn.down { transform:scale(.94); background:var(--glow); color:#000; border-color:var(--glow); }
+  .rotate { display:none; text-align:center; color:var(--dim); font-size:11px; letter-spacing:.2em; margin-top:8px; }
+  @media (orientation:portrait) {
+    .padbody { flex-direction:column; justify-content:center; gap:26px; }
+    .stick { width:min(62vw,240px); }
+    .actions { max-width:none; width:100%; }
+    .rotate { display:block; }
+  }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body ontouchmove="if(document.body.classList.contains('game'))event.preventDefault()">
+  <header>
+    <div class="brand">KOLLISION</div>
+    <div class="status"><span class="dot" id="dot"></span><span id="statusText">CONNECTING</span></div>
+  </header>
+  <p class="sub" id="roomLine"></p>
+
+  <section class="join" id="join" hidden>
+    <p class="sub">Enter the code shown on the screen</p>
+    <input id="codeInput" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="••••••">
+    <button id="joinBtn">CONNECT</button>
+  </section>
+
+  <section id="controls" hidden>
+    <div class="now"><small>NOW SHOWING</small><div id="nowName">—</div></div>
+    <div class="grid" id="grid"></div>
+    <div class="nav"><button id="prev">◀ PREV</button><button id="next">NEXT ▶</button></div>
+    <p class="msg" id="waitMsg" hidden>Waiting for the screen…<br>Make sure the KOLLISION site is open on it.</p>
+  </section>
+
+
+  <section id="pad" hidden>
+    <div class="padtop">
+      <button class="pill" id="padWorlds">◀ WORLDS</button>
+      <div class="title">SIDE<b>$</b></div>
+      <button class="pill" data-btn="camera">CAM</button>
+    </div>
+    <div class="padbody">
+      <div class="stick" id="stick"><div class="knob" id="knob"></div></div>
+      <div class="actions">
+        <button class="btn big brake" data-btn="brake">BRAKE</button>
+        <button class="btn big gas" data-btn="gas">GAS</button>
+        <button class="btn" data-btn="action">ENTER / EXIT</button>
+        <button class="btn" data-btn="horn">HORN</button>
+        <button class="btn" data-btn="song" style="grid-column:span 2">NEXT SONG ♪</button>
+      </div>
+    </div>
+    <div class="rotate">TURN PHONE SIDEWAYS FOR FULL CONTROLLER</div>
+  </section>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const params = new URLSearchParams(location.search);
+  let room = (params.get("room") || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  let worlds = [], current = null, ws, retry = 0, displayOnline = false;
+
+  function setStatus(kind, text) {
+    $("dot").className = "dot " + (kind || "");
+    $("statusText").textContent = text;
+  }
+
+  function render() {
+    const grid = $("grid");
+    grid.innerHTML = "";
+    worlds.forEach((w, i) => {
+      const b = document.createElement("button");
+      b.className = "world" + (w.id === current ? " active" : "");
+      b.innerHTML = `<span class="n">${String(i + 1).padStart(2, "0")}</span><span class="t"></span>`;
+      b.querySelector(".t").textContent = w.name;
+      b.onclick = () => go(w.id, b);
+      grid.appendChild(b);
+    });
+    const cur = worlds.find((w) => w.id === current);
+    $("nowName").textContent = cur ? cur.name : "—";
+    $("waitMsg").hidden = displayOnline && worlds.length > 0;
+    const inGame = !!(cur && cur.controls === "game" && displayOnline && !menuOverride);
+    if (inGame !== gameMode) setGameMode(inGame);
+  }
+
+  // ---------- Game controller ----------
+  let gameMode = false, menuOverride = false;
+  function setGameMode(on) {
+    gameMode = on;
+    document.body.classList.toggle("game", on);
+    $("pad").hidden = !on;
+    if (!on) releaseAll();
+    if (on && navigator.vibrate) navigator.vibrate([20, 40, 20]);
+  }
+  $("padWorlds").onclick = () => { menuOverride = true; render(); };
+
+  function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+
+  // Joystick: x = steer (-1 left, 1 right), y = forward (-1 back, 1 forward)
+  const stick = $("stick"), knob = $("knob");
+  let stickId = null, sx = 0, sy = 0, lastSent = 0, sendTimer = null;
+  function flushStick() {
+    sendTimer = null; lastSent = performance.now();
+    send({ type: "input", x: +sx.toFixed(3), y: +sy.toFixed(3) });
+  }
+  function queueStick() {
+    const wait = 33 - (performance.now() - lastSent);   // ~30 updates/sec max
+    if (wait <= 0) flushStick();
+    else if (!sendTimer) sendTimer = setTimeout(flushStick, wait);
+  }
+  function moveStick(e) {
+    const r = stick.getBoundingClientRect();
+    const rad = r.width / 2;
+    let dx = e.clientX - (r.left + rad), dy = e.clientY - (r.top + rad);
+    const d = Math.hypot(dx, dy), max = rad * 0.62;
+    if (d > max) { dx *= max / d; dy *= max / d; }
+    knob.style.transform = `translate(${dx}px,${dy}px)`;
+    sx = dx / max; sy = -dy / max;
+    queueStick();
+  }
+  function resetStick() {
+    stickId = null; stick.classList.remove("held");
+    knob.style.transform = ""; sx = sy = 0;
+    clearTimeout(sendTimer); flushStick();
+  }
+  stick.addEventListener("pointerdown", (e) => {
+    stickId = e.pointerId; stick.setPointerCapture(e.pointerId);
+    stick.classList.add("held"); moveStick(e);
+  });
+  stick.addEventListener("pointermove", (e) => { if (e.pointerId === stickId) moveStick(e); });
+  ["pointerup", "pointercancel"].forEach((t) => stick.addEventListener(t, (e) => { if (e.pointerId === stickId) resetStick(); }));
+
+  // Buttons: press + release so the game can tell "holding gas" from "tapped horn"
+  const held = new Set();
+  function press(el, down) {
+    const b = el.dataset.btn;
+    if (down === held.has(b)) return;
+    down ? held.add(b) : held.delete(b);
+    el.classList.toggle("down", down);
+    if (down && navigator.vibrate) navigator.vibrate(b === "horn" ? 30 : 10);
+    send({ type: "input", btn: b, down });
+  }
+  function releaseAll() {
+    document.querySelectorAll("[data-btn]").forEach((el) => press(el, false));
+    if (stickId !== null || sx || sy) resetStick();
+  }
+  document.querySelectorAll("[data-btn]").forEach((el) => {
+    el.addEventListener("pointerdown", (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); press(el, true); });
+    ["pointerup", "pointercancel", "lostpointercapture"].forEach((t) => el.addEventListener(t, () => press(el, false)));
+    el.addEventListener("contextmenu", (e) => e.preventDefault());
+  });
+  window.addEventListener("blur", releaseAll);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) releaseAll(); });
+
+  function go(id, el) {
+    if (!ws || ws.readyState !== 1) return;
+    if (id === current && menuOverride) { menuOverride = false; render(); return; }
+    if (el) el.classList.add("pending");
+    if (navigator.vibrate) navigator.vibrate(12);
+    ws.send(JSON.stringify({ type: "go", world: id }));
+  }
+
+  function step(dir) {
+    if (!worlds.length) return;
+    const i = Math.max(0, worlds.findIndex((w) => w.id === current));
+    go(worlds[(i + dir + worlds.length) % worlds.length].id);
+  }
+  $("prev").onclick = () => step(-1);
+  $("next").onclick = () => step(1);
+
+  function connect() {
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    ws = new WebSocket(`${proto}://${location.host}/remote/ws?room=${room}&role=remote`);
+    setStatus("wait", "CONNECTING");
+    ws.onopen = () => { retry = 0; setStatus("wait", "WAITING FOR SCREEN"); };
+    ws.onmessage = (ev) => {
+      let msg; try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.type === "state") {
+        if (msg.current !== current) menuOverride = false;
+        worlds = msg.worlds || []; current = msg.current; render();
+      } else if (msg.type === "display") {
+        displayOnline = msg.online;
+        setStatus(msg.online ? "on" : "wait", msg.online ? "LIVE" : "SCREEN OFFLINE");
+        render();
+      }
+    };
+    ws.onclose = () => {
+      setStatus("", "RECONNECTING");
+      setTimeout(connect, Math.min(800 * 2 ** retry++, 10000));
+    };
+  }
+
+  // Reconnect fast when the phone wakes up / app comes back to the foreground.
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && room && (!ws || ws.readyState > 1)) { retry = 0; connect(); }
+  });
+
+  function start() {
+    $("join").hidden = true;
+    $("controls").hidden = false;
+    $("roomLine").textContent = "ROOM " + room;
+    history.replaceState(null, "", "?room=" + room);
+    render();
+    connect();
+  }
+
+  if (/^[A-Z0-9]{4,8}$/.test(room)) start();
+  else {
+    setStatus("", "NOT CONNECTED");
+    $("join").hidden = false;
+    $("joinBtn").onclick = () => {
+      room = $("codeInput").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (/^[A-Z0-9]{4,8}$/.test(room)) start();
+    };
+  }
+})();
+</script>
+</body>
+</html>

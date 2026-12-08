@@ -1,0 +1,14 @@
+{
+  "devDependencies": {
+    "wrangler": "^4.172.0"
+  },
+  "dependencies": {
+    "qrcode-generator": "^1.4.4"
+  },
+  "name": "kollision-remote",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  }
+}
