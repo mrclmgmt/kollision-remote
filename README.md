@@ -87,3 +87,9 @@ Turn the phone sideways for the full controller layout. Each phone has its own p
 ## Shortcuts on the big screen
 - Press **R** to show or hide the QR code
 - If scanning doesn't work, open kollisionent.com/remote on the phone and type the 6-character code
+
+## Offline Mac app (no internet)
+
+`offline/server.js` does Cloudflare's job on the laptop: it serves the pages and runs the rooms.
+Build with [Bun](https://bun.sh): `./offline/build.sh` → `offline/dist/kollision-remote-arm64` and `-intel`.
+Phone and Mac join the same Wi-Fi (or the Mac joins the iPhone's hotspot); the QR code shows the Mac's Wi-Fi address.

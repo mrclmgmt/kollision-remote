@@ -1,2 +1,4 @@
 node_modules
 .wrangler
+offline/dist
+offline/files.gen.js

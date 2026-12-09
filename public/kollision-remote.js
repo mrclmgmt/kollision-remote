@@ -81,7 +81,7 @@
     const pad = { x: 0, y: 0, gas: false, brake: false, buttons: {}, players: {} };
     const room = opts.room || makeCode();
     const base = opts.origin || location.origin;
-    const remoteUrl = `${base}/remote?room=${room}`;
+    let remoteUrl = `${base}/remote?room=${room}`; // what the phone opens (QR code)
     const wsUrl = `${base.replace(/^http/, "ws")}/remote/ws?room=${room}&role=display`;
 
     // --- UI ---
@@ -116,14 +116,26 @@
       }
     });
 
-    loadQr().then((qrcode) => {
-      const qr = qrcode(0, "M");
-      qr.addData(remoteUrl);
-      qr.make();
-      overlay.querySelector(".kr-qr").innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
-    }).catch(() => {
-      overlay.querySelector(".kr-qr").textContent = "Open the link below on your phone";
-    });
+    function drawQr() {
+      overlay.querySelector(".kr-url").textContent = remoteUrl;
+      loadQr().then((qrcode) => {
+        const qr = qrcode(0, "M");
+        qr.addData(remoteUrl);
+        qr.make();
+        overlay.querySelector(".kr-qr").innerHTML = qr.createSvgTag({ cellSize: 6, margin: 0, scalable: true });
+      }).catch(() => {
+        overlay.querySelector(".kr-qr").textContent = "Open the link below on your phone";
+      });
+    }
+    drawQr();
+    // Offline Mac app: the screen runs at "localhost", which a phone can't open.
+    // Ask the app for this Mac's Wi-Fi address and put that in the QR code instead.
+    if (!opts.origin && /^(localhost|127\.|\[::1\])/.test(location.hostname)) {
+      fetch("/remote/info").then((r) => r.json()).then((info) => {
+        if (info && info.lan && info.lan[0]) { remoteUrl = `${info.lan[0]}/remote?room=${room}`; drawQr(); }
+        else overlay.querySelector(".kr-url").textContent = "Connect this Mac to Wi-Fi or your phone's hotspot, then restart the app";
+      }).catch(() => {});
+    }
 
     // --- Connection ---
     let ws, retry = 0, pingTimer;

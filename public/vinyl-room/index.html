@@ -648,6 +648,10 @@ renderMusic();renderCards();
 requestAnimationFrame(anim);
 /* ---------- KOLLISION phone remote ---------- */
 if(location.hash==='#screen'){roomWin=window;[800,2000,4000,8000].forEach(ms=>setTimeout(sendCovers,ms));}
+if(location.hash==='#screen'&&ac){setTimeout(()=>{ac.resume().catch(()=>{});setTimeout(()=>{if(ac.state==='running')return;
+  const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(245,245,245,.6);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);cursor:pointer;font:600 13px ui-monospace,Menlo,monospace;letter-spacing:.3em;color:#111';
+  o.innerHTML='<div style="background:#fff;padding:22px 30px;border-radius:999px;box-shadow:0 20px 60px rgba(0,0,0,.15)">CLICK ANYWHERE TO TURN ON SOUND</div>';
+  const go=()=>{ac.resume();o.remove();};o.addEventListener('pointerdown',go);document.body.appendChild(o);},400);},600);}
 /* Songs sent from the phone remote (saved in this browser, like the Song buttons) */
 addEventListener('message',async e=>{const d=e.data;if(!d||d.source!=='kollision-remote'||d.type!=='file')return;
   const slot=Math.max(0,Math.min(3,d.slot|0));let ok=false;
