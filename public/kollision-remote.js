@@ -17,6 +17,10 @@
  *     remote.pad              // polled in your game loop:
  *                             // { x, y, gas, brake, buttons: { horn: true, ... } }
  *   Buttons: gas, brake, action (enter/exit car), horn, camera, song
+ *
+ *   Song uploads: give a world  upload: { label, slots: ["A", "B"] }  and pass
+ *     onFile: async ({ slot, name, mime, buffer }) => true/false
+ *   Phones can then send an audio file to the screen.
  *   </script>
  */
 (function () {
@@ -71,6 +75,8 @@
     let current = opts.current || (worlds[0] && worlds[0].id) || null;
     const onWorld = opts.onWorld || function () {};
     const onInput = opts.onInput || function () {};
+    const onFile = opts.onFile || null;
+    const incoming = {}; // upload id -> { parts, got, total, ... }
     // Combined state of all connected controllers (last joystick wins).
     const pad = { x: 0, y: 0, gas: false, brake: false, buttons: {}, players: {} };
     const room = opts.room || makeCode();
@@ -124,6 +130,26 @@
     function sendState() {
       if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "state", worlds, current }));
     }
+    function fileStatus(id, ok, text) {
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "fileStatus", id, ok, msg: text }));
+    }
+    async function handleFileChunk(m) {
+      if (!onFile) return fileStatus(m.id, false, "This world can't load songs");
+      const f = incoming[m.id] || (incoming[m.id] = { parts: [], got: 0, total: m.total, slot: m.slot, name: m.name, mime: m.mime });
+      if (f.parts[m.seq] === undefined) { f.parts[m.seq] = m.data; f.got++; }
+      if (f.got < f.total) return;
+      delete incoming[m.id];
+      try {
+        const bins = f.parts.map((b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+        const size = bins.reduce((n, b) => n + b.length, 0);
+        const all = new Uint8Array(size);
+        let o = 0; for (const b of bins) { all.set(b, o); o += b.length; }
+        const ok = await onFile({ slot: f.slot, name: f.name, mime: f.mime, buffer: all.buffer });
+        fileStatus(m.id, ok !== false, ok !== false ? `Loaded “${f.name}”` : `Couldn't play “${f.name}”. Try an MP3.`);
+      } catch (e) {
+        fileStatus(m.id, false, "Something went wrong loading that song");
+      }
+    }
     function connect() {
       ws = new WebSocket(wsUrl);
       ws.onopen = () => { retry = 0; sendState(); clearInterval(pingTimer);
@@ -134,6 +160,8 @@
           current = msg.world;
           onWorld(msg.world);
           sendState();
+        } else if (msg.type === "file") {
+          handleFileChunk(msg);
         } else if (msg.type === "input") {
           const pl = pad.players[msg.p] || (pad.players[msg.p] = { x: 0, y: 0, buttons: {} });
           if ("x" in msg) { pl.x = pad.x = msg.x; pl.y = pad.y = msg.y; }

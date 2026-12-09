@@ -44,7 +44,8 @@
         { id: "prev", label: "◀ RECORD" }, { id: "next", label: "RECORD ▶" },
         { id: "drop", label: "DROP NEEDLE" }, { id: "stop", label: "STOP" },
         { id: "scratch", label: "SCRATCH" }, { id: "freeze", label: "FREEZE" },
-      ] },
+      ],
+      upload: { label: "LOAD SONG ♪", slots: ["Mantras", "SIDE$", "THE FLOW", "Vintage Vibes"] } },
     { id: "journey",  name: "SIDE$ Journey", url: "https://kollisionent.com/index.html" },
     { id: "game",     name: "SIDE$ GAME",    url: "https://kollisionent.com/index.html#full", controls: "game" },
     { id: "future",   name: "The Future",    url: "https://kollisionent.com/world.html" },
@@ -83,11 +84,21 @@
   }
 
   const remote = KollisionRemote.init({
-    worlds: WORLDS.map(({ id, name, controls, buttons }) => ({ id, name, controls, buttons })),
+    worlds: WORLDS.map(({ id, name, controls, buttons, upload }) => ({ id, name, controls, buttons, upload })),
     current: "vinyl",
     onWorld: goToWorld,
     // Game controls are passed into the world. The SIDE$ game needs a small
     // listener for these (next step); until then they do nothing inside it.
+    // A phone sent a song: hand it to the world on screen and wait for its answer.
+    onFile: ({ slot, name, mime, buffer }) => new Promise((resolve) => {
+      const id = Math.random().toString(36).slice(2);
+      const done = (ok) => { removeEventListener("message", onMsg); clearTimeout(timer); resolve(ok); };
+      const onMsg = (e) => { const d = e.data; if (d && d.source === "kollision-world" && d.type === "fileLoaded" && d.id === id) done(d.ok); };
+      const timer = setTimeout(() => done(false), 30000);
+      addEventListener("message", onMsg);
+      try { frame.contentWindow.postMessage({ source: "kollision-remote", type: "file", id, slot, name, mime, buffer }, "*", [buffer]); }
+      catch { done(false); }
+    }),
     onInput: (e) => {
       try { frame.contentWindow.postMessage({ source: "kollision-remote", ...e }, "*"); } catch {}
     },

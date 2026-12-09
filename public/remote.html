@@ -83,6 +83,21 @@
   .bgrid .btn.wide { grid-column:span 2; background:#fff; color:#000; border-color:#fff; min-height:100px; font-size:16px; }
   .bgrid .btn:last-child:nth-child(even) { grid-column:span 2; }
   .bgrid .btn.wide.down { background:var(--glow); border-color:var(--glow); }
+  /* ---------- Song upload sheet ---------- */
+  .bgrid .btn.load { grid-column:span 2; border-style:dashed; color:#cfcfd4; }
+  #sheet { position:fixed; inset:0; z-index:20; display:none; align-items:flex-end; background:rgba(0,0,0,.6); }
+  #sheet.open { display:flex; }
+  #sheet .panel { width:100%; background:#111114; border-top:1px solid var(--line); border-radius:22px 22px 0 0;
+    padding:22px 18px calc(env(safe-area-inset-bottom) + 22px); }
+  #sheet h3 { margin:0 0 4px; font-size:13px; letter-spacing:.3em; }
+  #sheet p { margin:0 0 16px; color:var(--dim); font-size:12px; line-height:1.5; }
+  .slots { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .slots button { min-height:64px; border-radius:14px; border:1px solid var(--line); background:#0b0b0d; color:#fff; font:700 13px system-ui; letter-spacing:.08em; }
+  .prog { height:6px; border-radius:6px; background:#222; overflow:hidden; margin:16px 0 8px; }
+  .prog span { display:block; height:100%; width:0; background:var(--glow); transition:width .2s; }
+  #sheetMsg { font-size:13px; min-height:20px; }
+  #sheetClose { margin-top:16px; width:100%; height:50px; border-radius:14px; border:1px solid var(--line); background:none; color:#fff;
+    font:700 12px system-ui; letter-spacing:.2em; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -116,6 +131,18 @@
     <div class="now"><small>CONTROLLING</small><div id="bpadName">—</div></div>
     <div class="bgrid" id="bgrid"></div>
   </section>
+
+  <div id="sheet">
+    <div class="panel">
+      <h3 id="sheetTitle">LOAD SONG</h3>
+      <p id="sheetHelp">Pick the record, then choose a song from your phone (Files or downloads). MP3 works best.</p>
+      <div class="slots" id="slots"></div>
+      <div id="sheetProgress" hidden><div class="prog"><span id="progBar"></span></div></div>
+      <div id="sheetMsg"></div>
+      <button id="sheetClose">CLOSE</button>
+      <input type="file" id="songFile" accept="audio/*,.mp3,.m4a,.wav,.aac" hidden>
+    </div>
+  </div>
 
   <section id="pad" hidden>
     <div class="padtop">
@@ -172,7 +199,7 @@
   function setButtonPad(world) {
     document.body.classList.toggle("bpad", !!world);
     $("bpad").hidden = !world;
-    const key = world ? world.id + JSON.stringify(world.buttons) : "";
+    const key = world ? world.id + JSON.stringify(world.buttons) + JSON.stringify(world.upload || null) : "";
     if (key === padKey) return;
     padKey = key;
     if (!world) return;
@@ -196,6 +223,13 @@
       // Put the big DROP NEEDLE button first.
       b.id === "drop" ? grid.prepend(el) : grid.appendChild(el);
     });
+    if (world.upload && world.upload.slots && world.upload.slots.length) {
+      const lb = document.createElement("button");
+      lb.className = "btn load";
+      lb.textContent = world.upload.label || "LOAD SONG";
+      lb.onclick = () => openSheet(world.upload);
+      grid.appendChild(lb);
+    }
     if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
   }
   $("bpadWorlds").onclick = () => { menuOverride = true; render(); };
@@ -285,6 +319,67 @@
   $("prev").onclick = () => step(-1);
   $("next").onclick = () => step(1);
 
+  // ---------- Song upload (phone -> screen) ----------
+  let chosenSlot = 0, uploading = null;
+  function openSheet(up) {
+    $("sheetTitle").textContent = (up.label || "LOAD SONG").toUpperCase();
+    $("sheetMsg").textContent = ""; $("sheetProgress").hidden = true; $("progBar").style.width = "0";
+    const slots = $("slots"); slots.innerHTML = "";
+    up.slots.forEach((name, i) => {
+      const b = document.createElement("button");
+      b.textContent = name;
+      b.onclick = () => { if (uploading) return; chosenSlot = i; $("songFile").value = ""; $("songFile").click(); };
+      slots.appendChild(b);
+    });
+    $("sheet").classList.add("open");
+  }
+  $("sheetClose").onclick = () => $("sheet").classList.remove("open");
+  $("songFile").onchange = () => { const f = $("songFile").files[0]; if (f) uploadSong(f, chosenSlot); };
+
+  function readChunk(blob) {
+    return new Promise((res, rej) => {
+      const r = new FileReader();
+      r.onload = () => res(String(r.result).split(",")[1] || "");
+      r.onerror = () => rej(r.error);
+      r.readAsDataURL(blob);
+    });
+  }
+  const waitDrain = () => new Promise((res) => {
+    const check = () => (!ws || ws.readyState !== 1 || ws.bufferedAmount < 512 * 1024) ? res() : setTimeout(check, 60);
+    check();
+  });
+  async function uploadSong(file, slot) {
+    const MAX = 40 * 1024 * 1024, CHUNK = 192 * 1024;
+    if (file.size > MAX) { $("sheetMsg").textContent = "That file is too big (over 40 MB). Use an MP3 version."; return; }
+    if (!ws || ws.readyState !== 1 || !displayOnline) { $("sheetMsg").textContent = "The screen isn't connected right now."; return; }
+    const id = Math.random().toString(36).slice(2, 12);
+    const total = Math.max(1, Math.ceil(file.size / CHUNK));
+    uploading = id;
+    $("sheetProgress").hidden = false; $("progBar").style.width = "0";
+    $("sheetMsg").textContent = `Sending “${file.name}”…`;
+    try {
+      for (let seq = 0; seq < total; seq++) {
+        const data = await readChunk(file.slice(seq * CHUNK, (seq + 1) * CHUNK));
+        await waitDrain();
+        if (!ws || ws.readyState !== 1) throw new Error("disconnected");
+        ws.send(JSON.stringify({ type: "file", id, seq, total, slot, name: file.name, mime: file.type, data }));
+        $("progBar").style.width = Math.round(((seq + 1) / total) * 90) + "%";
+      }
+      $("sheetMsg").textContent = "Loading it on the screen…";
+      setTimeout(() => { if (uploading === id) { uploading = null; $("sheetMsg").textContent = "No answer from the screen. Try again."; } }, 45000);
+    } catch (e) {
+      uploading = null;
+      $("sheetMsg").textContent = "Connection dropped. Try again.";
+    }
+  }
+  function onFileStatus(msg) {
+    if (msg.id !== uploading) return;
+    uploading = null;
+    $("progBar").style.width = "100%";
+    $("sheetMsg").textContent = (msg.ok ? "✓ " : "") + (msg.msg || (msg.ok ? "Loaded" : "Failed"));
+    if (msg.ok && navigator.vibrate) navigator.vibrate([15, 40, 15]);
+  }
+
   function connect() {
     const proto = location.protocol === "https:" ? "wss" : "ws";
     ws = new WebSocket(`${proto}://${location.host}/remote/ws?room=${room}&role=remote`);
@@ -295,6 +390,8 @@
       if (msg.type === "state") {
         if (msg.current !== current) menuOverride = false;
         worlds = msg.worlds || []; current = msg.current; render();
+      } else if (msg.type === "fileStatus") {
+        onFileStatus(msg);
       } else if (msg.type === "display") {
         displayOnline = msg.online;
         setStatus(msg.online ? "on" : "wait", msg.online ? "LIVE" : "SCREEN OFFLINE");

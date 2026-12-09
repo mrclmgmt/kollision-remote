@@ -9,7 +9,10 @@
 //                     { type: "input", btn, down }       game button press/release
 //   room -> display : { type: "go", world: "id" } | { type: "remotes", count: n }
 //                     { type: "input", p: "playerId", ... }
-//   Worlds can set controls: "game" (gamepad) or "buttons" + buttons: [{id,label}] (custom pad).
+//   Worlds can set controls: "game" (gamepad) or "buttons" + buttons: [{id,label}] (custom pad),
+//   and upload: { label, slots: [...] } so phones can send a song file to the screen.
+//   remote  -> room : { type: "file", id, seq, total, slot, name, mime, data(base64 chunk) }
+//   display -> room : { type: "fileStatus", id, ok, msg }   (relayed to phones)
 //   room -> remote  : { type: "state", ... } | { type: "display", online: bool }
 
 export class RemoteRoom {
@@ -41,7 +44,7 @@ export class RemoteRoom {
   }
 
   async webSocketMessage(ws, raw) {
-    if (typeof raw !== "string" || raw.length > 8000) return;
+    if (typeof raw !== "string" || raw.length > 1_000_000) return;
     let msg;
     try { msg = JSON.parse(raw); } catch { return; }
     const role = this.state.getTags(ws)[0];
@@ -56,6 +59,9 @@ export class RemoteRoom {
           buttons: Array.isArray(w.buttons)
             ? w.buttons.slice(0, 12).map((b) => ({ id: String(b.id).slice(0, 24), label: String(b.label ?? b.id).slice(0, 32) }))
             : undefined,
+          upload: w.upload && Array.isArray(w.upload.slots)
+            ? { label: String(w.upload.label || "LOAD SONG").slice(0, 32), slots: w.upload.slots.slice(0, 12).map((x) => String(x).slice(0, 40)) }
+            : undefined,
         })),
         current: msg.current ? String(msg.current).slice(0, 64) : null,
       };
@@ -63,6 +69,18 @@ export class RemoteRoom {
       this.send("remote", clean);
     } else if (role === "remote" && msg.type === "go" && typeof msg.world === "string") {
       this.send("display", { type: "go", world: msg.world.slice(0, 64) });
+    } else if (role === "remote" && msg.type === "file" && typeof msg.data === "string") {
+      // Song upload from a phone: relay each chunk straight to the screen (nothing is stored).
+      const int = (v, max) => Math.max(0, Math.min(max, Math.floor(Number(v) || 0)));
+      this.send("display", {
+        type: "file",
+        id: String(msg.id).slice(0, 24),
+        seq: int(msg.seq, 1000), total: int(msg.total, 1000), slot: int(msg.slot, 11),
+        name: String(msg.name || "song").slice(0, 120), mime: String(msg.mime || "").slice(0, 60),
+        data: msg.data,
+      });
+    } else if (role === "display" && msg.type === "fileStatus") {
+      this.send("remote", { type: "fileStatus", id: String(msg.id).slice(0, 24), ok: !!msg.ok, msg: String(msg.msg || "").slice(0, 160) });
     } else if (role === "remote" && msg.type === "input") {
       const p = (this.state.getTags(ws)[1] || "p:?").slice(2);
       const out = { type: "input", p };

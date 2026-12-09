@@ -648,6 +648,41 @@ renderMusic();renderCards();
 requestAnimationFrame(anim);
 /* ---------- KOLLISION phone remote ---------- */
 if(location.hash==='#screen'){roomWin=window;[800,2000,4000,8000].forEach(ms=>setTimeout(sendCovers,ms));}
+/* Songs sent from the phone remote (saved in this browser, like the Song buttons) */
+addEventListener('message',async e=>{const d=e.data;if(!d||d.source!=='kollision-remote'||d.type!=='file')return;
+  const slot=Math.max(0,Math.min(3,d.slot|0));let ok=false;
+  try{await loadSong(slot,new File([d.buffer],d.name||'song',{type:d.mime||''}));ok=A.names[slot]===(d.name||'song');
+    if(ok){S.sel=slot;renderSongPanel();if(S.playing===slot)playWorld(slot,0);S.lastAct={k:'drop',text:`Loaded “${d.name}” on ${WORLDS[slot].n}`,t:Date.now()};}}catch(err){}
+  try{(e.source||window.parent).postMessage({source:'kollision-world',type:'fileLoaded',id:d.id,ok},'*');}catch(err){}
+});
+/* Songs panel on the big screen (screen mode) */
+function renderSongPanel(){const box=document.getElementById('krSongRows');if(!box)return;
+  box.innerHTML=WORLDS.map((w,i)=>`<div class="kr-row"><i style="background:${w.c}"></i><div><b>${w.n}</b><small>${A.names[i]?A.names[i].replace(/</g,'&lt;'):'Built-in beat'}</small></div>
+    <label class="kr-pick">Choose song<input type="file" accept="audio/*" data-krload="${i}" hidden></label></div>`).join('');}
+if(location.hash==='#screen'){
+  const st=document.createElement('style');st.textContent=`
+  #krSongs{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(240,240,240,.55);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+  #krSongs.open{display:flex}
+  #krSongs .kr-card{background:#fff;border-radius:22px;padding:26px 28px;min-width:min(520px,92vw);box-shadow:0 30px 80px rgba(0,0,0,.18);font-family:ui-monospace,Menlo,monospace;color:#111}
+  #krSongs h3{margin:0 0 4px;letter-spacing:.3em;font-size:13px}#krSongs p{margin:0 0 18px;color:#777;font-size:12px;letter-spacing:.05em}
+  .kr-row{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid #eee}.kr-row i{width:14px;height:14px;border-radius:50%;flex:none}
+  .kr-row div{flex:1;min-width:0}.kr-row b{display:block;letter-spacing:.12em;font-size:13px}.kr-row small{display:block;color:#888;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px}
+  .kr-pick{border:1px solid #111;border-radius:999px;padding:9px 14px;font-size:11px;letter-spacing:.15em;cursor:pointer;text-transform:uppercase}
+  #krClose{margin-top:16px;border:0;background:#111;color:#fff;border-radius:999px;padding:11px 20px;font:600 11px ui-monospace,Menlo,monospace;letter-spacing:.2em;cursor:pointer}`;
+  document.head.appendChild(st);
+  const panel=document.createElement('div');panel.id='krSongs';
+  panel.innerHTML='<div class="kr-card"><h3>LOAD SONGS</h3><p>Pick a song for each record. It stays saved in this browser.</p><div id="krSongRows"></div><button id="krClose">DONE</button></div>';
+  document.body.appendChild(panel);
+  const btn=document.createElement('button');btn.textContent='Songs';btn.title='Load songs (S)';
+  const bar=document.querySelector('.rbtns');if(bar)bar.prepend(btn);
+  const open=()=>{renderSongPanel();panel.classList.add('open');if(ac)ac.resume();};
+  btn.onclick=open;panel.onclick=ev=>{if(ev.target===panel)panel.classList.remove('open');};
+  document.getElementById('krClose').onclick=()=>panel.classList.remove('open');
+  addEventListener('keydown',ev=>{if((ev.key==='s'||ev.key==='S')&&!/input/i.test(ev.target.tagName))panel.classList.contains('open')?panel.classList.remove('open'):open();});
+  panel.addEventListener('change',async ev=>{const inp=ev.target.closest('[data-krload]');if(!inp||!inp.files[0])return;const i=+inp.dataset.krload;
+    const row=inp.closest('.kr-row');row.querySelector('small').textContent='Loading…';await loadSong(i,inp.files[0]);renderSongPanel();S.sel=i;
+    S.lastAct={k:'drop',text:`Loaded “${inp.files[0].name}” on ${WORLDS[i].n}`,t:Date.now()};});
+}
 addEventListener('message',e=>{const d=e.data;if(!d||d.source!=='kollision-remote'||!d.btn||!d.down)return;
   const now=performance.now();if(ac)ac.resume();
   const flip=dir=>{if(S.frozen)return;S.sel=(S.sel+dir+4)%4;selAt=now;sfx('swipe');if(S.playing<0){preview(S.sel);previewed=S.sel;}else previewed=-1;
