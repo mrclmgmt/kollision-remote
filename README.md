@@ -18,8 +18,8 @@ Use your phone to control kollisionent.com on a big screen: switch between world
 ## Try it first (separate from the live site)
 
 Tap the **Deploy to Cloudflare** button above and sign in. It creates a separate Worker
-called `kollision-remote-test` with its own workers.dev link. No Wrangler needed.
-Open `https://kollision-remote-test.<you>.workers.dev/remote-demo.html` on a laptop or TV,
+called `kollision-remote` with its own workers.dev link. No Wrangler needed.
+Open `https://kollision-remote.<you>.workers.dev/remote-demo.html` on a laptop or TV,
 scan the QR code with your iPhone, and tap SIDE$ GAME to get the gamepad.
 
 ## Add it to kollisionent.com (after you approve)
