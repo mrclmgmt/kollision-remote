@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KOLLISION — Screen</title>
+<style>
+  html,body { margin:0; height:100%; background:#000; overflow:hidden; color:#fff; font-family:system-ui,-apple-system,sans-serif; }
+  iframe { position:fixed; inset:0; width:100%; height:100%; border:0; background:#000; opacity:0; transition:opacity .6s; }
+  iframe.show { opacity:1; }
+  .placeholder { position:fixed; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; text-align:center; }
+  .placeholder.show { display:flex; }
+  .placeholder h1 { margin:0; font-size:clamp(36px,7vw,100px); letter-spacing:.12em; font-weight:900; }
+  .placeholder p { margin:16px 0 0; letter-spacing:.3em; font-size:12px; color:#888; }
+  #start { position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px;
+    background:#000; cursor:pointer; }
+  #start h1 { margin:0; letter-spacing:.35em; font-size:clamp(22px,3vw,34px); }
+  #start p { margin:0; color:#888; letter-spacing:.25em; font-size:12px; }
+  #start button { padding:16px 34px; border-radius:999px; border:1px solid #fff; background:#fff; color:#000;
+    font:800 13px system-ui; letter-spacing:.3em; cursor:pointer; }
+  #label { position:fixed; left:18px; top:16px; z-index:3; font:700 11px system-ui; letter-spacing:.3em; opacity:0;
+    background:rgba(0,0,0,.55); padding:8px 12px; border-radius:999px; transition:opacity .4s; pointer-events:none; }
+  #label.show { opacity:.85; }
+</style>
+</head>
+<body>
+  <!-- One click on the big screen first, so worlds are allowed to play sound. -->
+  <div id="start">
+    <h1>KOLLISION ENT.</h1>
+    <p>CLICK TO START, THEN PAIR YOUR PHONE</p>
+    <button>START</button>
+  </div>
+  <iframe id="frame" allow="autoplay; camera; microphone; fullscreen; gyroscope; accelerometer; xr-spatial-tracking"></iframe>
+  <div class="placeholder" id="ph"><h1 id="phTitle"></h1><p>NOT UPLOADED YET</p></div>
+  <div id="label"></div>
+
+<script src="/kollision-remote.js"></script>
+<script>
+  // Each world: id, name on the phone, url (null = not live yet), controls: "game" for the gamepad.
+  const WORLDS = [
+    { id: "journey",  name: "SIDE$ Journey", url: "https://kollisionent.com/index.html" },
+    { id: "game",     name: "SIDE$ GAME",    url: "https://kollisionent.com/index.html#full", controls: "game" },
+    { id: "future",   name: "The Future",    url: "https://kollisionent.com/world.html" },
+    { id: "vinyl",    name: "Vinyl Room",    url: null },
+    { id: "flow",     name: "THE FLOW",      url: null },
+    { id: "graffiti", name: "GRAFFITI LAB",  url: null },
+    { id: "mantras",  name: "Mantras",       url: null },
+  ];
+
+  const frame = document.getElementById("frame");
+  const ph = document.getElementById("ph");
+  const label = document.getElementById("label");
+  let labelTimer;
+
+  function goToWorld(id) {
+    const w = WORLDS.find((x) => x.id === id);
+    if (!w) return;
+    label.textContent = w.name.toUpperCase();
+    label.classList.add("show");
+    clearTimeout(labelTimer);
+    labelTimer = setTimeout(() => label.classList.remove("show"), 2500);
+
+    if (!w.url) {
+      frame.classList.remove("show");
+      frame.removeAttribute("src");
+      document.getElementById("phTitle").textContent = w.name.toUpperCase();
+      ph.classList.add("show");
+      return;
+    }
+    ph.classList.remove("show");
+    // Add a fresh query so pages that share a file (index.html vs index.html#full) fully reload.
+    const u = new URL(w.url);
+    u.searchParams.set("kr", Date.now().toString(36));
+    frame.classList.remove("show");
+    frame.onload = () => frame.classList.add("show");
+    frame.src = u.toString();
+  }
+
+  const remote = KollisionRemote.init({
+    worlds: WORLDS.map(({ id, name, controls }) => ({ id, name, controls })),
+    current: "journey",
+    onWorld: goToWorld,
+    // Game controls are passed into the world. The SIDE$ game needs a small
+    // listener for these (next step); until then they do nothing inside it.
+    onInput: (e) => {
+      try { frame.contentWindow.postMessage({ source: "kollision-remote", ...e }, "*"); } catch {}
+    },
+  });
+
+  // Also stream the held joystick/gas/brake state ~30x a second for games that poll.
+  setInterval(() => {
+    const p = remote.pad;
+    try {
+      frame.contentWindow && frame.contentWindow.postMessage(
+        { source: "kollision-remote", type: "pad", x: p.x, y: p.y, gas: p.gas, brake: p.brake, buttons: p.buttons }, "*");
+    } catch {}
+  }, 33);
+
+  document.getElementById("start").onclick = () => {
+    document.getElementById("start").remove();
+    goToWorld("journey");
+    remote.open();
+  };
+</script>
+</body>
+</html>
