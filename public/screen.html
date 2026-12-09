@@ -21,6 +21,7 @@
   #label { position:fixed; left:18px; top:16px; z-index:3; font:700 11px system-ui; letter-spacing:.3em; opacity:0;
     background:rgba(0,0,0,.55); padding:8px 12px; border-radius:999px; transition:opacity .4s; pointer-events:none; }
   #label.show { opacity:.85; }
+  .kr-badge { right:auto !important; left:18px; }
 </style>
 </head>
 <body>
@@ -38,10 +39,15 @@
 <script>
   // Each world: id, name on the phone, url (null = not live yet), controls: "game" for the gamepad.
   const WORLDS = [
+    { id: "vinyl", name: "Vinyl Room", url: "/vinyl-room/index.html#screen", controls: "buttons",
+      buttons: [
+        { id: "prev", label: "◀ RECORD" }, { id: "next", label: "RECORD ▶" },
+        { id: "drop", label: "DROP NEEDLE" }, { id: "stop", label: "STOP" },
+        { id: "scratch", label: "SCRATCH" }, { id: "freeze", label: "FREEZE" },
+      ] },
     { id: "journey",  name: "SIDE$ Journey", url: "https://kollisionent.com/index.html" },
     { id: "game",     name: "SIDE$ GAME",    url: "https://kollisionent.com/index.html#full", controls: "game" },
     { id: "future",   name: "The Future",    url: "https://kollisionent.com/world.html" },
-    { id: "vinyl",    name: "Vinyl Room",    url: null },
     { id: "flow",     name: "THE FLOW",      url: null },
     { id: "graffiti", name: "GRAFFITI LAB",  url: null },
     { id: "mantras",  name: "Mantras",       url: null },
@@ -69,7 +75,7 @@
     }
     ph.classList.remove("show");
     // Add a fresh query so pages that share a file (index.html vs index.html#full) fully reload.
-    const u = new URL(w.url);
+    const u = new URL(w.url, location.href);
     u.searchParams.set("kr", Date.now().toString(36));
     frame.classList.remove("show");
     frame.onload = () => frame.classList.add("show");
@@ -77,8 +83,8 @@
   }
 
   const remote = KollisionRemote.init({
-    worlds: WORLDS.map(({ id, name, controls }) => ({ id, name, controls })),
-    current: "journey",
+    worlds: WORLDS.map(({ id, name, controls, buttons }) => ({ id, name, controls, buttons })),
+    current: "vinyl",
     onWorld: goToWorld,
     // Game controls are passed into the world. The SIDE$ game needs a small
     // listener for these (next step); until then they do nothing inside it.
@@ -98,7 +104,7 @@
 
   document.getElementById("start").onclick = () => {
     document.getElementById("start").remove();
-    goToWorld("journey");
+    goToWorld("vinyl");
     remote.open();
   };
 </script>

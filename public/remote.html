@@ -74,6 +74,15 @@
     .actions { max-width:none; width:100%; }
     .rotate { display:block; }
   }
+  /* ---------- Custom button pad (e.g. Vinyl Room) ---------- */
+  body.bpad #controls, body.bpad .sub { display:none !important; }
+  #bpad { flex:1; display:flex; flex-direction:column; touch-action:manipulation; }
+  #bpad .now { margin:6px 0 18px; }
+  .bgrid { display:grid; grid-template-columns:1fr 1fr; gap:12px; flex:1; align-content:start; }
+  .bgrid .btn { height:auto; min-height:86px; font-size:14px; }
+  .bgrid .btn.wide { grid-column:span 2; background:#fff; color:#000; border-color:#fff; min-height:100px; font-size:16px; }
+  .bgrid .btn:last-child:nth-child(even) { grid-column:span 2; }
+  .bgrid .btn.wide.down { background:var(--glow); border-color:var(--glow); }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -97,6 +106,16 @@
     <p class="msg" id="waitMsg" hidden>Waiting for the screen…<br>Make sure the KOLLISION site is open on it.</p>
   </section>
 
+
+  <section id="bpad" hidden>
+    <div class="padtop">
+      <button class="pill" id="bpadWorlds">◀ WORLDS</button>
+      <div class="title" id="bpadTitle"></div>
+      <span style="width:84px"></span>
+    </div>
+    <div class="now"><small>CONTROLLING</small><div id="bpadName">—</div></div>
+    <div class="bgrid" id="bgrid"></div>
+  </section>
 
   <section id="pad" hidden>
     <div class="padtop">
@@ -144,7 +163,42 @@
     $("waitMsg").hidden = displayOnline && worlds.length > 0;
     const inGame = !!(cur && cur.controls === "game" && displayOnline && !menuOverride);
     if (inGame !== gameMode) setGameMode(inGame);
+    const inPad = !!(cur && cur.controls === "buttons" && cur.buttons && cur.buttons.length && displayOnline && !menuOverride);
+    setButtonPad(inPad ? cur : null);
   }
+
+  // ---------- Custom button pad ----------
+  let padKey = "";
+  function setButtonPad(world) {
+    document.body.classList.toggle("bpad", !!world);
+    $("bpad").hidden = !world;
+    const key = world ? world.id + JSON.stringify(world.buttons) : "";
+    if (key === padKey) return;
+    padKey = key;
+    if (!world) return;
+    $("bpadTitle").textContent = world.name.toUpperCase();
+    $("bpadName").textContent = world.name;
+    const grid = $("bgrid");
+    grid.innerHTML = "";
+    world.buttons.forEach((b, i) => {
+      const el = document.createElement("button");
+      el.className = "btn" + (b.id === "drop" ? " wide" : "");
+      el.textContent = b.label;
+      el.dataset.pbtn = b.id;
+      const up = () => { if (el.classList.contains("down")) { el.classList.remove("down"); send({ type: "input", btn: b.id, down: false }); } };
+      el.addEventListener("pointerdown", (e) => {
+        e.preventDefault(); el.classList.add("down");
+        if (navigator.vibrate) navigator.vibrate(12);
+        send({ type: "input", btn: b.id, down: true });
+      });
+      ["pointerup", "pointercancel", "pointerleave"].forEach((t) => el.addEventListener(t, up));
+      el.addEventListener("contextmenu", (e) => e.preventDefault());
+      // Put the big DROP NEEDLE button first.
+      b.id === "drop" ? grid.prepend(el) : grid.appendChild(el);
+    });
+    if (navigator.vibrate) navigator.vibrate([20, 40, 20]);
+  }
+  $("bpadWorlds").onclick = () => { menuOverride = true; render(); };
 
   // ---------- Game controller ----------
   let gameMode = false, menuOverride = false;

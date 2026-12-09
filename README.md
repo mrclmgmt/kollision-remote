@@ -62,6 +62,16 @@ scan the QR code with your iPhone, and tap SIDE$ GAME to get the gamepad.
    </script>
    ```
 
+## Screen page (your real worlds)
+
+Open `/screen.html` on the big screen and click START, then scan the QR code.
+- **Vinyl Room** (`/vinyl-room/`, test copy, not on kollisionent.com): the phone gets
+  ◀ RECORD / RECORD ▶ (flip + preview), DROP NEEDLE, STOP, SCRATCH, FREEZE.
+  It runs as `/vinyl-room/index.html#screen`: the 3D room full screen, driven by the phone.
+  The original two-window camera version still works at `/vinyl-room/`.
+- **SIDE$ Journey / SIDE$ GAME / The Future** load the live kollisionent.com pages.
+- Worlds can use `controls: "buttons"` with their own `buttons: [{ id, label }]`.
+
 ## Game controller
 
 The phone shows the gamepad automatically while a world marked `controls: "game"` is on screen.

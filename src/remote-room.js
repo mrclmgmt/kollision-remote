@@ -9,7 +9,7 @@
 //                     { type: "input", btn, down }       game button press/release
 //   room -> display : { type: "go", world: "id" } | { type: "remotes", count: n }
 //                     { type: "input", p: "playerId", ... }
-//   Worlds can set controls: "game" so phones show a gamepad in that world.
+//   Worlds can set controls: "game" (gamepad) or "buttons" + buttons: [{id,label}] (custom pad).
 //   room -> remote  : { type: "state", ... } | { type: "display", online: bool }
 
 export class RemoteRoom {
@@ -52,7 +52,10 @@ export class RemoteRoom {
         worlds: msg.worlds.slice(0, 24).map((w) => ({
           id: String(w.id).slice(0, 64),
           name: String(w.name ?? w.id).slice(0, 64),
-          controls: w.controls === "game" ? "game" : "menu",
+          controls: ["game", "buttons"].includes(w.controls) ? w.controls : "menu",
+          buttons: Array.isArray(w.buttons)
+            ? w.buttons.slice(0, 12).map((b) => ({ id: String(b.id).slice(0, 24), label: String(b.label ?? b.id).slice(0, 32) }))
+            : undefined,
         })),
         current: msg.current ? String(msg.current).slice(0, 64) : null,
       };
