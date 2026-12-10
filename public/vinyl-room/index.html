@@ -539,6 +539,7 @@ function deck(){
 }
 function onStable(g,a,now){
   if(g!==stable){stable=g;holdStart=now;holdFired='';if(g!=='pinch'){pinchStartY=null;dropFired=false;S.grabbed=false;S.dropProg=0;}if(g!=='point')trail=[];}
+  if(krInWorld){krWorldGesture(g,now-holdStart);return;}
   if(S.frozen&&g==='open'){S.frozen=false;freezeFx(false);log('Unfrozen');}
   if(S.frozen)return;
   const held=now-holdStart,sens=DB.sens;
@@ -558,7 +559,8 @@ function motion(a,now){
   if(S.frozen)return;const sens=DB.sens;
   if(stable==='open'&&now-lastSwipe>800){const old=hist.find(h=>now-h.t<380&&h.g==='open');
     if(old){const dx=X(a.palm.x)-X(old.palm.x),dy=a.palm.y-old.palm.y;
-      if(Math.abs(dx)>.2/sens&&Math.abs(dy)<.15){lastSwipe=now;const dir=dx>0?1:-1;S.sel=(S.sel+dir+4)%4;selAt=now-400;previewed=-1;sfx('swipe');act('swipe',now,(dir>0?'right → ':'left ← ')+WORLDS[S.sel].n);hist.length=0;}}}
+      if(Math.abs(dx)>.2/sens&&Math.abs(dy)<.15){lastSwipe=now;const dir=dx>0?1:-1;if(krInWorld){krToScreen({type:'worldInput',btn:dir>0?'next':'prev'});krToScreen({type:'hand',g:'swipe',text:dir>0?'Next track →':'← Previous track'});hist.length=0;return;}S.sel=(S.sel+dir+4)%4;selAt=now-400;previewed=-1;sfx('swipe');act('swipe',now,(dir>0?'right → ':'left ← ')+WORLDS[S.sel].n);hist.length=0;}}}
+  if(krInWorld){S.twirl=0;return;}
   if(stable==='point'){trail.push({x:X(a.tip.x),y:a.tip.y,t:now});trail=trail.filter(p=>now-p.t<1300);
     if(trail.length>8&&now-lastScratch>900){const cx=trail.reduce((s,p)=>s+p.x,0)/trail.length,cy=trail.reduce((s,p)=>s+p.y,0)/trail.length;let tot=0,r=0;
       for(let i=1;i<trail.length;i++){let da=Math.atan2(trail[i].y-cy,trail[i].x-cx)-Math.atan2(trail[i-1].y-cy,trail[i-1].x-cx);if(da>Math.PI)da-=2*Math.PI;if(da<-Math.PI)da+=2*Math.PI;tot+=da;r+=Math.hypot(trail[i].x-cx,trail[i].y-cy);}
@@ -606,7 +608,7 @@ function draw(L,a){
 function loop(now){
   const v=$('vid');
   if(v.readyState>=2&&v.currentTime!==lastT){
-    lastT=v.currentTime;const r=landmarker.detectForVideo(v,now),L=r.landmarks&&r.landmarks[0];
+    lastT=v.currentTime;let r;const ts=Math.max(Math.round(now),(window.__krTs||0)+1);window.__krTs=ts;try{r=landmarker.detectForVideo(v,ts);}catch(e){requestAnimationFrame(loop);return;}const L=r.landmarks&&r.landmarks[0];
     const hand=r.handedness&&r.handedness[0]&&r.handedness[0][0]?r.handedness[0][0].categoryName:'Right';
     if(L){
       const a=analyse(L,hand);S.hand=L.map(p=>[+X(p.x).toFixed(4),+p.y.toFixed(4)]);S.pp=[X(a.pp.x),a.pp.y];S.palm=[X(a.palm.x),a.palm.y];if(mode==='prac'&&!pracStart)pracStart=now;
@@ -647,11 +649,31 @@ $('openRoom').onclick=()=>{if(ac)ac.resume();
 renderMusic();renderCards();
 requestAnimationFrame(anim);
 /* ---------- KOLLISION phone remote ---------- */
+/* Hand gestures while inside a world (the camera keeps running under the world) */
+let krInWorld=false,krFired='',krLastG='';
+let krHandT=0,krHandKey='';
+function krToScreen(m){if(window.parent===window)return;if(m.type==='hand'){const k=m.g+'|'+Math.round((m.prog||0)*10);const t=performance.now();if(k===krHandKey&&t-krHandT<400)return;krHandKey=k;krHandT=t;}try{window.parent.postMessage({source:'kollision-world',...m},'*');}catch(e){}}
+function krWorldGesture(g,held){
+  if(g!==krLastG){krLastG=g;krFired='';}
+  const HOLD=900,prog=Math.min(1,held/HOLD);
+  if(g==='peace'){krToScreen({type:'hand',g,prog,text:prog<1?'✌️ Lifting the needle…':'✌️ Needle lifted'});
+    if(prog>=1&&krFired!=='peace'){krFired='peace';sfx('back');krToScreen({type:'lift'});}}
+  else if(g==='fist'){krToScreen({type:'hand',g,prog,text:'✊ Play / pause'});
+    if(prog>=1&&krFired!=='fist'){krFired='fist';krToScreen({type:'worldInput',btn:'pp'});}}
+  else krToScreen({type:'hand',g,prog:0,text:g?(G[g]?G[g].n:''):''});
+}
+if(location.hash==='#screen'&&/[?&]hands=1\b/.test(location.search)){
+  document.documentElement.classList.add('hands-mode');
+  // Start the camera + hand tracker automatically (the browser asks for camera permission once).
+  const tryStart=(n)=>{if(running)return;if($('start')&&$('start').onclick){$('start').onclick();}
+    if(n>0)setTimeout(()=>{if(!running)tryStart(n-1);},4000);};
+  setTimeout(()=>tryStart(3),1200);
+}
 /* Needle drop -> tell the screen to open that record's world. Lift needle -> back here. */
 function krEnterWorld(i){if(window.parent===window)return;try{window.parent.postMessage({source:'kollision-world',type:'enterWorld',record:i,name:WORLDS[i].n},'*');}catch(e){}}
 addEventListener('message',e=>{const d=e.data;if(!d||d.source!=='kollision-screen')return;
-  if(d.type==='worldOpened'){stopPreview();stopMain(.8);}            // the world plays its own music; record keeps spinning
-  if(d.type==='worldClosed'){if(S.playing>=0){sfx('back');stopMain(.6);}S.playing=-1;previewed=-1;renderMusic();
+  if(d.type==='worldOpened'){krInWorld=true;krLastG='';stopPreview();stopMain(.8);}            // the world plays its own music; record keeps spinning
+  if(d.type==='worldClosed'){krInWorld=false;if(S.playing>=0){sfx('back');stopMain(.6);}S.playing=-1;previewed=-1;renderMusic();
     S.lastAct={k:'peace',text:'Needle lifted · back in the Vinyl Room',t:Date.now()};}
 });
 if(location.hash==='#screen'){roomWin=window;[800,2000,4000,8000].forEach(ms=>setTimeout(sendCovers,ms));}
@@ -713,7 +735,7 @@ addEventListener('message',e=>{const d=e.data;if(!d||d.source!=='kollision-remot
 <script>
 if(location.hash==='#room'||location.hash==='#screen'){(async function(){
 const T=window.THREE,$=id=>document.getElementById(id);
-document.body.classList.add('room');if(location.hash==='#screen'){document.body.classList.add('remote-screen');const st=document.createElement('style');st.textContent='body.remote-screen #rPill,body.remote-screen #rLegend{display:none!important}';document.head.appendChild(st);}document.title='KOLLISION ENT. · The Vinyl Room';
+document.body.classList.add('room');if(location.hash==='#screen'&&!/[?&]hands=1\b/.test(location.search)){document.body.classList.add('remote-screen');const st=document.createElement('style');st.textContent='body.remote-screen #rPill,body.remote-screen #rLegend{display:none!important}';document.head.appendChild(st);}document.title='KOLLISION ENT. · The Vinyl Room';
 try{await document.fonts.load('900 60px Archivo');}catch(e){}
 const W=[{n:'MANTRAS',c:'#3fb7a8',cat:'KE-001',motif:'rings'},{n:'SIDE$',c:'#e04a62',cat:'KE-002',motif:'city'},{n:'THE FLOW',c:'#4a8fe7',cat:'KE-003',motif:'wave'},{n:'VINTAGE VIBES',c:'#e0a33a',cat:'KE-004',motif:'sun'}];
 const ld=src=>new Promise(r=>{const im=new Image();im.onload=()=>r(im);im.onerror=()=>r(null);im.src=src;});
