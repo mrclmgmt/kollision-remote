@@ -82,7 +82,10 @@
     const room = opts.room || makeCode();
     const base = opts.origin || location.origin;
     let remoteUrl = `${base}/remote?room=${room}`; // what the phone opens (QR code)
-    const wsUrl = `${base.replace(/^http/, "ws")}/remote/ws?room=${room}&role=display`;
+    // Room server: this site by default, or a separate Worker when the pages are hosted
+    // somewhere else (set window.KR_ROOM_SERVER = "wss://….workers.dev").
+    const server = (opts.server || window.KR_ROOM_SERVER || base.replace(/^http/, "ws")).replace(/\/$/, "");
+    const wsUrl = `${server}/remote/ws?room=${room}&role=display`;
 
     // --- UI ---
     const style = document.createElement("style");

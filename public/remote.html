@@ -383,7 +383,8 @@
 
   function connect() {
     const proto = location.protocol === "https:" ? "wss" : "ws";
-    ws = new WebSocket(`${proto}://${location.host}/remote/ws?room=${room}&role=remote`);
+    const server = (window.KR_ROOM_SERVER || `${proto}://${location.host}`).replace(/\/$/, "");
+    ws = new WebSocket(`${server}/remote/ws?room=${room}&role=remote`);
     setStatus("wait", "CONNECTING");
     ws.onopen = () => { retry = 0; setStatus("wait", "WAITING FOR SCREEN"); };
     ws.onmessage = (ev) => {
