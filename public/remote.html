@@ -177,7 +177,7 @@
   function render() {
     const grid = $("grid");
     grid.innerHTML = "";
-    worlds.forEach((w, i) => {
+    worlds.filter((w) => !w.hidden).forEach((w, i) => {
       const b = document.createElement("button");
       b.className = "world" + (w.id === current ? " active" : "");
       b.innerHTML = `<span class="n">${String(i + 1).padStart(2, "0")}</span><span class="t"></span>`;
@@ -209,7 +209,7 @@
     grid.innerHTML = "";
     world.buttons.forEach((b, i) => {
       const el = document.createElement("button");
-      el.className = "btn" + (b.id === "drop" ? " wide" : "");
+      el.className = "btn" + (b.id === "drop" || b.id === "lift" ? " wide" : "");
       el.textContent = b.label;
       el.dataset.pbtn = b.id;
       const up = () => { if (el.classList.contains("down")) { el.classList.remove("down"); send({ type: "input", btn: b.id, down: false }); } };
@@ -221,7 +221,7 @@
       ["pointerup", "pointercancel", "pointerleave"].forEach((t) => el.addEventListener(t, up));
       el.addEventListener("contextmenu", (e) => e.preventDefault());
       // Put the big DROP NEEDLE button first.
-      b.id === "drop" ? grid.prepend(el) : grid.appendChild(el);
+      b.id === "drop" || b.id === "lift" ? grid.prepend(el) : grid.appendChild(el);
     });
     if (world.upload && world.upload.slots && world.upload.slots.length) {
       const lb = document.createElement("button");
@@ -312,9 +312,10 @@
   }
 
   function step(dir) {
-    if (!worlds.length) return;
-    const i = Math.max(0, worlds.findIndex((w) => w.id === current));
-    go(worlds[(i + dir + worlds.length) % worlds.length].id);
+    const vis = worlds.filter((w) => !w.hidden);
+    if (!vis.length) return;
+    const i = Math.max(0, vis.findIndex((w) => w.id === current));
+    go(vis[(i + dir + vis.length) % vis.length].id);
   }
   $("prev").onclick = () => step(-1);
   $("next").onclick = () => step(1);

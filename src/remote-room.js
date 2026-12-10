@@ -56,6 +56,7 @@ export class RemoteRoom {
           id: String(w.id).slice(0, 64),
           name: String(w.name ?? w.id).slice(0, 64),
           controls: ["game", "buttons"].includes(w.controls) ? w.controls : "menu",
+          hidden: w.hidden ? true : undefined,
           buttons: Array.isArray(w.buttons)
             ? w.buttons.slice(0, 12).map((b) => ({ id: String(b.id).slice(0, 24), label: String(b.label ?? b.id).slice(0, 32) }))
             : undefined,

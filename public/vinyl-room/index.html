@@ -397,7 +397,7 @@ function renderMusic(){
     r.ondrop=e=>{e.preventDefault();r.classList.remove('drag');const f=e.dataTransfer.files[0];if(!f)return;if(f.type.startsWith('image/'))loadCover(i,f);else loadSong(i,f);};});
 }
 $('music').addEventListener('click',e=>{const b=e.target.closest('[data-play]');if(!b)return;const i=+b.dataset.play;
-  if(S.playing===i){S.playing=-1;stopMain(.6);log('Stopped '+WORLDS[i].n);} else {S.sel=i;S.playing=i;S.frozen=false;sfx('drop');playWorld(i);log('Playing '+WORLDS[i].n);S.lastAct={k:'drop',text:'Drop the needle · '+WORLDS[i].n,t:Date.now()};} renderMusic();});
+  if(S.playing===i){S.playing=-1;stopMain(.6);log('Stopped '+WORLDS[i].n);} else {S.sel=i;S.playing=i;S.frozen=false;sfx('drop');playWorld(i);krEnterWorld(i);log('Playing '+WORLDS[i].n);S.lastAct={k:'drop',text:'Drop the needle · '+WORLDS[i].n,t:Date.now()};} renderMusic();});
 $('music').addEventListener('change',e=>{const inp=e.target.closest('[data-load]');if(inp&&inp.files[0])loadSong(+inp.dataset.load,inp.files[0]);
   const cv=e.target.closest('[data-cover]');if(cv&&cv.files[0])loadCover(+cv.dataset.cover,cv.files[0]);});
 async function loadCover(i,file,store=true){
@@ -547,7 +547,7 @@ function onStable(g,a,now){
   if(g==='pinch'){if(!S.grabbed){S.grabbed=true;sfx('grab');}
     if(pinchStartY===null)pinchStartY=a.pp.y;
     S.dropProg=Math.max(0,Math.min(1,(a.pp.y-pinchStartY)/(.12/sens)));
-    if(!dropFired&&a.pp.y-pinchStartY>.12/sens){dropFired=true;S.playing=S.sel;S.grabbed=false;sfx('drop');playWorld(S.sel);renderMusic();act('drop',now,WORLDS[S.sel].n);}}
+    if(!dropFired&&a.pp.y-pinchStartY>.12/sens){dropFired=true;S.playing=S.sel;S.grabbed=false;sfx('drop');playWorld(S.sel);krEnterWorld(S.sel);renderMusic();act('drop',now,WORLDS[S.sel].n);}}
   if(G[g]&&G[g].hold&&held>1000&&holdFired!==g){holdFired=g;
     if(g==='peace'){if(S.playing>=0){sfx('back');stopMain(1.2);}S.playing=-1;previewed=-1;renderMusic();act('peace',now);}
     else if(g==='fist'){S.frozen=true;sfx('freeze');freezeFx(true);stopPreview();act('fist',now);}
@@ -647,6 +647,13 @@ $('openRoom').onclick=()=>{if(ac)ac.resume();
 renderMusic();renderCards();
 requestAnimationFrame(anim);
 /* ---------- KOLLISION phone remote ---------- */
+/* Needle drop -> tell the screen to open that record's world. Lift needle -> back here. */
+function krEnterWorld(i){if(window.parent===window)return;try{window.parent.postMessage({source:'kollision-world',type:'enterWorld',record:i,name:WORLDS[i].n},'*');}catch(e){}}
+addEventListener('message',e=>{const d=e.data;if(!d||d.source!=='kollision-screen')return;
+  if(d.type==='worldOpened'){stopPreview();stopMain(.8);}            // the world plays its own music; record keeps spinning
+  if(d.type==='worldClosed'){if(S.playing>=0){sfx('back');stopMain(.6);}S.playing=-1;previewed=-1;renderMusic();
+    S.lastAct={k:'peace',text:'Needle lifted · back in the Vinyl Room',t:Date.now()};}
+});
 if(location.hash==='#screen'){roomWin=window;[800,2000,4000,8000].forEach(ms=>setTimeout(sendCovers,ms));}
 if(location.hash==='#screen'&&ac){setTimeout(()=>{ac.resume().catch(()=>{});setTimeout(()=>{if(ac.state==='running')return;
   const o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:rgba(245,245,245,.6);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);cursor:pointer;font:600 13px ui-monospace,Menlo,monospace;letter-spacing:.3em;color:#111';
@@ -694,7 +701,7 @@ addEventListener('message',e=>{const d=e.data;if(!d||d.source!=='kollision-remot
   switch(d.btn){
     case 'prev':flip(-1);break;
     case 'next':flip(1);break;
-    case 'drop':if(S.frozen){S.frozen=false;freezeFx(false);}S.playing=S.sel;S.grabbed=false;sfx('drop');playWorld(S.sel);renderMusic();act('drop',now,WORLDS[S.sel].n);break;
+    case 'drop':if(S.frozen){S.frozen=false;freezeFx(false);}S.playing=S.sel;S.grabbed=false;sfx('drop');playWorld(S.sel);krEnterWorld(S.sel);renderMusic();act('drop',now,WORLDS[S.sel].n);break;
     case 'stop':if(S.playing>=0){sfx('back');stopMain(1.2);}S.playing=-1;previewed=-1;renderMusic();act('peace',now);break;
     case 'scratch':if(S.frozen)break;S.scratch=1;scratchFx();act('scratch',now);break;
     case 'freeze':if(S.frozen){S.frozen=false;freezeFx(false);log('Unfrozen');S.lastAct={k:'open',text:'Unfrozen',t:Date.now()};}

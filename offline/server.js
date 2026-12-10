@@ -55,7 +55,7 @@ const websocket = {
         type: "state",
         worlds: msg.worlds.slice(0, 24).map((w) => ({
           id: str(w.id, 64), name: str(w.name ?? w.id, 64),
-          controls: ["game", "buttons"].includes(w.controls) ? w.controls : "menu",
+          controls: ["game", "buttons"].includes(w.controls) ? w.controls : "menu", hidden: w.hidden ? true : undefined,
           buttons: Array.isArray(w.buttons) ? w.buttons.slice(0, 12).map((b) => ({ id: str(b.id, 24), label: str(b.label ?? b.id, 32) })) : undefined,
           upload: w.upload && Array.isArray(w.upload.slots) ? { label: str(w.upload.label || "LOAD SONG", 32), slots: w.upload.slots.slice(0, 12).map((x) => str(x, 40)) } : undefined,
         })),

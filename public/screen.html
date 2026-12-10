@@ -37,6 +37,22 @@
   #car.walking::before, #car.walking::after { display:none; }
   #hud { position:absolute; bottom:24px; right:24px; text-align:right; font:600 12px ui-monospace,Menlo,monospace; letter-spacing:.12em; opacity:.8; line-height:1.7; }
   #flash { position:absolute; inset:0; pointer-events:none; background:#fff; opacity:0; transition:opacity .4s; }
+  /* World opened from a record: sits on top of the Vinyl Room */
+  #world { position:fixed; inset:0; z-index:4; width:100%; height:100%; border:0; background:#000; opacity:1;
+    clip-path:circle(0% at 50% 50%); transition:clip-path 1.1s cubic-bezier(.7,0,.2,1); pointer-events:none; }
+  #world.open { clip-path:circle(150% at 50% 50%); pointer-events:auto; }
+  #dive { position:fixed; inset:0; z-index:3; pointer-events:none; opacity:0;
+    background:repeating-radial-gradient(circle at 50% 50%, #000 0 6px, #111 6px 7px); transition:opacity .5s; }
+  #dive.on { opacity:1; animation:spin 1.2s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg) scale(1.15); } }
+  #backRec { position:fixed; left:50%; transform:translateX(-50%); top:14px; z-index:6; display:none; align-items:center; gap:10px; padding:6px 14px 6px 6px;
+    border-radius:999px; border:1px solid rgba(255,255,255,.25); background:rgba(0,0,0,.6); color:#fff; cursor:pointer;
+    font:700 11px system-ui; letter-spacing:.2em; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+  #backRec.on { display:flex; }
+  body.in-world .kr-badge { display:none !important; }
+  #backRec i { width:30px; height:30px; border-radius:50%; background:radial-gradient(circle,#fff 0 12%,#111 13% 38%,#000 39% 41%,#1a1a1a 42% 70%,#000 71%);
+    animation:spin2 2s linear infinite; }
+  @keyframes spin2 { to { transform:rotate(360deg); } }
   #start { position:fixed; inset:0; z-index:5; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:18px;
     background:#000; cursor:pointer; }
   #start h1 { margin:0; letter-spacing:.35em; font-size:clamp(22px,3vw,34px); }
@@ -57,6 +73,9 @@
     <button>START</button>
   </div>
   <iframe id="frame" allow="autoplay; camera; microphone; fullscreen; gyroscope; accelerometer; xr-spatial-tracking"></iframe>
+  <div id="dive"></div>
+  <iframe id="world" allow="autoplay; camera; microphone; fullscreen; gyroscope; accelerometer; xr-spatial-tracking"></iframe>
+  <button id="backRec" title="Lift the needle (Esc)"><i></i>LIFT NEEDLE</button>
   <div class="placeholder" id="ph"><h1 id="phTitle"></h1><p>NOT UPLOADED YET</p></div>
   <section class="scene" id="sc-journey"><h1>SIDE$</h1><p>THE JOURNEY · WEST → SOUTH → EAST</p></section>
   <section class="scene" id="sc-game"><h1>SIDE$</h1><p>THE GAME</p><div id="car"></div><div id="hud"></div><div id="flash"></div></section>
@@ -78,13 +97,25 @@
       ],
       upload: { label: "LOAD SONG ♪", slots: ["Mantras", "SIDE$", "THE FLOW", "Vintage Vibes"] } },
     // Title screens for now. To use a real world later, replace scene with url: "...".
-    { id: "journey",  name: "SIDE$ Journey", scene: "sc-journey" },
+    { id: "journey",  name: "SIDE$ Journey", opens: "sides-world" },
     { id: "game",     name: "SIDE$ GAME",    scene: "sc-game", controls: "game" },
     { id: "future",   name: "The Future",    scene: "sc-future" },
     { id: "flow",     name: "THE FLOW",      scene: "sc-flow" },
     { id: "graffiti", name: "GRAFFITI LAB",  scene: "sc-graffiti" },
     { id: "mantras",  name: "Mantras",       scene: "sc-mantras" },
+
+    // Worlds you enter by dropping the needle in the Vinyl Room. Hidden from the phone's
+    // world list; the phone switches to these controls automatically while you're inside.
+    { id: "sides-world", name: "SIDE$", hidden: true, worldUrl: "/sides/index.html?from=vinyl", controls: "buttons",
+      buttons: [
+        { id: "lift", label: "⏏ LIFT NEEDLE" },
+        { id: "prev", label: "◀ TRACK" }, { id: "next", label: "TRACK ▶" },
+        { id: "pp", label: "PLAY / PAUSE" },
+      ] },
   ];
+  // Vinyl Room record number -> world it opens (0 Mantras, 1 SIDE$, 2 THE FLOW, 3 Vintage Vibes).
+  // THE FLOW goes here once its files are added.
+  const RECORD_WORLDS = { 1: "sides-world" };
 
   const frame = document.getElementById("frame");
   const ph = document.getElementById("ph");
@@ -95,6 +126,10 @@
   function goToWorld(id) {
     const w = WORLDS.find((x) => x.id === id);
     if (!w) return;
+    if (w.opens) { openWorld(w.opens); return; }
+    if (w.worldUrl) { openWorld(id); return; }
+    if (openId && id === "vinyl" && current === "vinyl") { closeWorld(); return; }
+    if (openId) closeWorld(true);
     current = id;
     label.textContent = w.name.toUpperCase();
     label.classList.add("show");
@@ -124,8 +159,51 @@
     frame.src = u.toString();
   }
 
+  // ---------- Entering / leaving a record's world ----------
+  const worldEl = document.getElementById("world"), dive = document.getElementById("dive"), backRec = document.getElementById("backRec");
+  let openId = null, closeTimer = null;
+  function toVinyl(msg) { try { frame.contentWindow.postMessage({ source: "kollision-screen", ...msg }, "*"); } catch {} }
+  function openWorld(id) {
+    const w = WORLDS.find((x) => x.id === id && x.worldUrl);
+    if (!w || openId === id) return;
+    clearTimeout(closeTimer);
+    openId = id;
+    toVinyl({ type: "worldOpened", world: id });
+    dive.classList.add("on");                              // spin down into the grooves
+    worldEl.onload = () => setTimeout(() => { if (openId !== id) return; worldEl.classList.add("open"); dive.classList.remove("on"); backRec.classList.add("on"); document.body.classList.add("in-world"); }, 250);
+    worldEl.src = w.worldUrl + (w.worldUrl.includes("?") ? "&" : "?") + "kr=" + Date.now().toString(36);
+    label.textContent = w.name.toUpperCase(); label.classList.add("show");
+    clearTimeout(labelTimer); labelTimer = setTimeout(() => label.classList.remove("show"), 2500);
+    remote.setCurrent(id);
+  }
+  function closeWorld(instant) {
+    if (!openId) return;
+    const was = openId; openId = null;
+    backRec.classList.remove("on"); dive.classList.remove("on");
+    try { worldEl.contentWindow.postMessage({ source: "kollision-remote", type: "pause" }, "*"); } catch {}
+    worldEl.onload = null;                                 // (removing src fires a load event)
+    document.body.classList.remove("in-world");
+    worldEl.classList.remove("open");                      // spiral back into the record
+    closeTimer = setTimeout(() => { worldEl.removeAttribute("src"); }, instant ? 0 : 1200);
+    if (!instant) {
+      toVinyl({ type: "worldClosed", world: was });
+      remote.setCurrent("vinyl");
+      label.textContent = "VINYL ROOM"; label.classList.add("show");
+      clearTimeout(labelTimer); labelTimer = setTimeout(() => label.classList.remove("show"), 2500);
+    }
+  }
+  backRec.onclick = () => closeWorld();
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && openId) closeWorld(); });
+  // The Vinyl Room tells us when a needle drops on a record.
+  addEventListener("message", (e) => {
+    const d = e.data;
+    if (!d || d.source !== "kollision-world" || d.type !== "enterWorld") return;
+    const id = RECORD_WORLDS[d.record];
+    if (id) setTimeout(() => openWorld(id), 900);          // let the needle land first
+  });
+
   const remote = KollisionRemote.init({
-    worlds: WORLDS.map(({ id, name, controls, buttons, upload }) => ({ id, name, controls, buttons, upload })),
+    worlds: WORLDS.map(({ id, name, controls, buttons, upload, hidden }) => ({ id, name, controls, buttons, upload, hidden })),
     current: "vinyl",
     onWorld: goToWorld,
     // Game controls are passed into the world. The SIDE$ game needs a small
@@ -141,6 +219,11 @@
       catch { done(false); }
     }),
     onInput: (e) => {
+      if (openId) {
+        if (e.btn === "lift" && e.down) closeWorld();
+        else { try { worldEl.contentWindow.postMessage({ source: "kollision-remote", ...e }, "*"); } catch {} }
+        return;
+      }
       if (current === "game" && e.down) {
         if (e.btn === "horn")   { const f = document.getElementById("flash"); f.style.opacity = .35; setTimeout(() => f.style.opacity = 0, 90); }
         if (e.btn === "song")   song = (song + 1) % SONGS.length;
